@@ -84,6 +84,7 @@ IMG_xxxx.lensbundle/
 ├── image.dng            # 线性 RAW
 ├── depth.exr            # Float16 全分辨率米制深度（拍摄后生成，可再生成）
 ├── depth_conf.exr       # 每像素深度不确定度
+├── edit.json            # 编辑状态（EditState：镜头与胶片参数，非破坏式）
 ├── frames/              # Phase 2 连拍
 └── meta.json            # 内参、曝光、版本号等
 ```
@@ -180,7 +181,7 @@ Phase 1 增加：手动深度画笔（前景/背景涂抹修正）。
   "film": "F4",
   "aperture": 2.0,
   "distanceMapping": "equivMag",
-  "film_params": { "grain": 0.6, "halation": 0.4 }
+  "film_params": { "strength": 1.0, "grain": 0.6, "halation": 0.4 }
 }
 ```
 
@@ -246,6 +247,23 @@ Phase 1 增加：手动深度画笔（前景/背景涂抹修正）。
 
 **模块边界 = 接口契约**：各模块通过 `Core/Interfaces/` 下的 Swift protocol 交互，接口改动必须先更新本文档第 4 节和对应 protocol，再改实现。
 
+### 10.1 模块接口（`app/Core/Interfaces/`）
+
+| 接口 | 实现方 | 职责 |
+|---|---|---|
+| `CaptureService` | Capture | 取景预览、拍摄 RAW 并写入 bundle（不含深度） |
+| `CaptureBundleStore` | Capture | bundle 列表、读图（线性）、读写深度与编辑状态、缩略图 |
+| `DepthEstimator` / `DepthMap` | Depth | 单目米制深度；`DepthMap.depth(atNormalized:)` 供点按对焦，主线程同步调用 |
+| `LensRenderer` | LensEngine | 镜头层渲染，线性进线性出，不 clamp |
+| `FilmRenderer` | FilmEngine | 胶片层渲染，线性进线性出 |
+| `ImageExporter` | Core（`CoreImageExporter`） | 显示变换并写出 HEIC / TIFF |
+
+每个接口文件的文档注释写明了完整契约（坐标约定、色彩空间、取消行为等），以代码为准。
+
+**集成方式**：App 通过 `AppEnvironment` 持有全部接口实例。`LensCore/Mocks/` 提供每个接口的 Mock 实现，UI 先基于 Mock 开发；底层模块完成后在 `AppEnvironment` 中逐个替换为真实实现。渲染顺序由 `RenderPipeline` 统一控制（镜头 → 胶片 → 显示变换）。
+
+**可复用工具**：`FloatImageBuffer`（CPU 端单通道浮点缓冲，行序第 0 行为顶部）、`BufferDepthMap`（基于缓冲的通用 `DepthMap` 实现）、`CIImage.scaledToFit` / `resized`。
+
 交接规则见 `CLAUDE.md` 与 `AGENTS.md`。
 
 ---
@@ -262,13 +280,21 @@ lens-emulation/
 │   ├── HANDOFF.md            # 交接日志
 │   ├── math/                 # 公式推导
 │   └── decisions/            # 架构决策记录（ADR）
-├── app/                      # Xcode 工程（SwiftUI）
-│   ├── App/                  # UI 层（Claude）
-│   ├── Core/Interfaces/      # 模块接口 protocol（共同维护）
+├── project.yml               # XcodeGen 工程定义（.xcodeproj 不入库）
+├── app/
+│   ├── Package.swift         # 本地 Swift Package "LensKit"，每个模块一个 target
+│   ├── App/                  # UI 层，App target（Claude）
+│   ├── Core/                 # LensCore target（Claude）
+│   │   ├── Interfaces/       # 模块接口 protocol（共同维护）
+│   │   ├── Models/           # 数据模型
+│   │   ├── Pipeline/         # 渲染管线、色彩空间、导出
+│   │   ├── Mocks/            # 各接口的 Mock 实现
+│   │   └── Utilities/
 │   ├── Capture/              # Codex
 │   ├── Depth/                # Codex
 │   ├── LensEngine/           # Codex（Metal）
-│   └── FilmEngine/           # Codex
+│   ├── FilmEngine/           # Codex
+│   └── Tests/
 ├── tools/                    # 离线工具链（Python，Codex）
 │   ├── raytrace/
 │   ├── psf_bake/
