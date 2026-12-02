@@ -1,0 +1,44 @@
+# XcodeGen 工程定义。生成工程：brew install xcodegen && xcodegen
+# 生成的 LensEmulation.xcodeproj 不入库（见 .gitignore 与 docs/decisions/0001）。
+name: LensEmulation
+options:
+  bundleIdPrefix: dev.lensemulation
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+
+packages:
+  LensKit:
+    path: app
+
+targets:
+  LensEmulation:
+    type: application
+    platform: iOS
+    sources:
+      - path: app/App
+    dependencies:
+      - package: LensKit
+        product: LensCore
+      - package: LensKit
+        product: Capture
+      - package: LensKit
+        product: Depth
+      - package: LensKit
+        product: LensEngine
+      - package: LensKit
+        product: FilmEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.lensemulation.app
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: LensEmulation
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_NSCameraUsageDescription: 用于拍摄照片并进行镜头与胶片模拟。
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: 用于把导出的照片保存到相册。
